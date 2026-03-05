@@ -1,5 +1,7 @@
 {% url 'home' as home_url %}
 {% url 'todolist' as task_list_url %}
+{% url 'calendar' as calendar_url %}
+{% url 'mood_diary' as mood_diary_url %}
 {% url 'dashboard' as dashboard_url %}
 {% url 'login' as login_url %}
 {% url 'register' as signup_url %}
@@ -65,6 +67,14 @@
             <li class="nav-item">
               <a class="nav-link {% if request.path == task_list_url %}active{% endif %}"
                  href="{{ task_list_url }}">Task List</a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link {% if request.path == mood_diary_url %}active{% endif %}"
+                 href="{{ mood_diary_url }}">Mood Diary</a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link {% if request.path == calendar_url %}active{% endif %}"
+                 href="{{ calendar_url }}">Calendar</a>
             </li>
             <li class="nav-item">
               <a class="nav-link {% if request.path == dashboard_url %}active{% endif %}"

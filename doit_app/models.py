@@ -117,3 +117,52 @@ class SavedListTask(models.Model):
 
     def __str__(self) -> str:
         return self.title
+
+
+class MoodDiaryEntry(models.Model):
+    APPETITE_CHOICES = [
+        ("normal", "Normal"),
+        ("reduced", "Reduced"),
+        ("increased", "Increased"),
+    ]
+    THOUGHT_CHOICES = [
+        ("normal", "Normal"),
+        ("rumination", "Increased Rumination"),
+        ("selfcritical", "Self-Critical"),
+        ("hopeless", "Hopeless"),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="mood_diary_entries",
+    )
+    entry_date = models.DateField()
+    sleep_hours = models.PositiveSmallIntegerField(null=True, blank=True)
+    sleep_quality = models.PositiveSmallIntegerField(null=True, blank=True)
+    showered = models.BooleanField(default=False)
+    changed_clothes = models.BooleanField(default=False)
+    brushed_teeth = models.BooleanField(default=False)
+    appetite = models.CharField(
+        max_length=20,
+        choices=APPETITE_CHOICES,
+        blank=True,
+        default="",
+    )
+    energy = models.PositiveSmallIntegerField(null=True, blank=True)
+    task_initiation = models.BooleanField(default=False)
+    thought_pattern = models.CharField(
+        max_length=20,
+        choices=THOUGHT_CHOICES,
+        blank=True,
+        default="",
+    )
+    suicidal_thoughts = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-entry_date", "-updated_at"]
+        unique_together = ("user", "entry_date")
+
+    def __str__(self) -> str:
+        return f"{self.user} - {self.entry_date}"

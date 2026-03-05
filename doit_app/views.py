@@ -1,3 +1,5 @@
+import calendar
+from collections import defaultdict
 from datetime import datetime, timedelta
 
 from django.contrib.auth.decorators import login_required
@@ -11,6 +13,7 @@ from django.utils import timezone
 
 from .models import (
     FocusItem,
+    MoodDiaryEntry,
     Note,
     ProjectFolder,
     SavedList,
@@ -27,6 +30,96 @@ def index(request):
 
 def home(request):
     return render(request, 'home.html')
+
+
+def _parse_small_int(raw_value: str, minimum: int, maximum: int):
+    value = (raw_value or "").strip()
+    if not value:
+        return None
+
+    try:
+        parsed_value = int(value)
+    except (TypeError, ValueError):
+        return None
+
+    if parsed_value < minimum or parsed_value > maximum:
+        return None
+
+    return parsed_value
+
+
+def _apply_mood_entry_from_post(mood_entry, post_data) -> None:
+    mood_entry.sleep_hours = _parse_small_int(
+        post_data.get("sleep_hours"), 0, 24)
+    mood_entry.sleep_quality = _parse_small_int(
+        post_data.get("sleep_quality"), 0, 5)
+    mood_entry.showered = bool(post_data.get("showered"))
+    mood_entry.changed_clothes = bool(post_data.get("changed_clothes"))
+    mood_entry.brushed_teeth = bool(post_data.get("brushed_teeth"))
+
+    appetite = (post_data.get("appetite") or "").strip()
+    mood_entry.appetite = appetite if appetite in {
+        "normal", "reduced", "increased"} else ""
+
+    mood_entry.energy = _parse_small_int(post_data.get("energy"), 0, 10)
+    mood_entry.task_initiation = bool(post_data.get("task_initiation"))
+
+    thought_pattern = (post_data.get("thought_pattern") or "").strip()
+    mood_entry.thought_pattern = thought_pattern if thought_pattern in {
+        "normal", "rumination", "selfcritical", "hopeless"} else ""
+
+    mood_entry.suicidal_thoughts = bool(post_data.get("suicidal_thoughts"))
+
+
+@login_required
+def mood_diary(request):
+    today_date = timezone.localdate()
+    today_entry, _ = MoodDiaryEntry.objects.get_or_create(
+        user=request.user,
+        entry_date=today_date,
+    )
+
+    if request.method == "POST" and "save_mood" in request.POST:
+        _apply_mood_entry_from_post(today_entry, request.POST)
+        today_entry.save()
+        messages.success(request, "Mood diary saved for today.")
+        return redirect("mood_diary")
+
+    recent_entries = MoodDiaryEntry.objects.filter(
+        user=request.user).order_by("-entry_date")[:14]
+
+    context = {
+        "today_date": today_date,
+        "today_entry": today_entry,
+        "recent_entries": recent_entries,
+    }
+    return render(request, "mood.html", context)
+
+
+@login_required
+def mood_diary_entry_detail(request, entry_id: int):
+    mood_entry = get_object_or_404(
+        MoodDiaryEntry,
+        id=entry_id,
+        user=request.user,
+    )
+
+    if request.method == "POST":
+        if "update_mood" in request.POST:
+            _apply_mood_entry_from_post(mood_entry, request.POST)
+            mood_entry.save()
+            messages.success(request, "Mood diary entry updated.")
+            return redirect("mood_diary_entry_detail", entry_id=mood_entry.id)
+
+        if "delete_mood" in request.POST:
+            mood_entry.delete()
+            messages.success(request, "Mood diary entry deleted.")
+            return redirect("mood_diary")
+
+    context = {
+        "mood_entry": mood_entry,
+    }
+    return render(request, "mood_entry_detail.html", context)
 
 
 @login_required
@@ -106,7 +199,7 @@ def todolist(request):
             )
             messages.success(request, "Saved list created successfully.")
 
-            return redirect("dashboard")
+            return redirect("calendar")
 
         if "save" in request.POST:
             focus_content = request.POST.get("focus_content", "")
@@ -201,7 +294,7 @@ def todolist(request):
 
 
 @login_required
-def dashboard(request):
+def calendar_page(request):
     active_filter = request.GET.get("filter", "today")
     valid_filters = {
         "notifications",
@@ -227,6 +320,23 @@ def dashboard(request):
                 id=parsed_project_id, user=request.user).exists():
             active_project_id = parsed_project_id
 
+    today_date = timezone.localdate()
+    raw_year = request.GET.get("year")
+    raw_month = request.GET.get("month")
+
+    try:
+        active_year = int(raw_year) if raw_year else today_date.year
+    except (TypeError, ValueError):
+        active_year = today_date.year
+
+    try:
+        active_month = int(raw_month) if raw_month else today_date.month
+    except (TypeError, ValueError):
+        active_month = today_date.month
+
+    if active_month < 1 or active_month > 12:
+        active_month = today_date.month
+
     if request.method == "POST":
         if "create_project_folder" in request.POST:
             folder_name = (request.POST.get(
@@ -241,14 +351,14 @@ def dashboard(request):
                     messages.error(
                         request, "A project folder with that name "
                         "already exists.")
-            return redirect("dashboard")
+            return redirect("calendar")
 
         if "update_project_folder" in request.POST:
             try:
                 folder_id = int(
                     request.POST.get("update_project_folder") or "")
             except (TypeError, ValueError):
-                return redirect("dashboard")
+                return redirect("calendar")
 
             new_name = (request.POST.get(
                 "project_folder_new_name") or "").strip()
@@ -256,39 +366,39 @@ def dashboard(request):
                 ProjectFolder, id=folder_id, user=request.user)
             if not new_name:
                 messages.error(request, "Project folder name cannot be empty.")
-                return redirect("dashboard")
+                return redirect("calendar")
 
             if ProjectFolder.objects.filter(
                     user=request.user, name=new_name).exclude(
                     id=folder_id).exists():
                 messages.error(
                     request, "A project folder with that name already exists.")
-                return redirect("dashboard")
+                return redirect("calendar")
 
             folder.name = new_name
             folder.save(update_fields=["name", "updated_at"])
             messages.success(request, "Project folder updated successfully.")
-            return redirect("dashboard")
+            return redirect("calendar")
 
         if "delete_project_folder" in request.POST:
             try:
                 folder_id = int(
                     request.POST.get("delete_project_folder") or "")
             except (TypeError, ValueError):
-                return redirect("dashboard")
+                return redirect("calendar")
 
             folder = get_object_or_404(
                 ProjectFolder, id=folder_id, user=request.user)
             folder.delete()
             messages.success(request, "Project folder deleted successfully.")
-            return redirect("dashboard")
+            return redirect("calendar")
 
         if "delete_saved_list" in request.POST:
             try:
                 saved_list_id = int(
                     request.POST.get("delete_saved_list") or "")
             except (TypeError, ValueError):
-                return redirect("dashboard")
+                return redirect("calendar")
 
             redirect_filter = request.POST.get("current_filter", active_filter)
             if redirect_filter not in valid_filters:
@@ -309,11 +419,30 @@ def dashboard(request):
                         user=request.user).exists():
                     redirect_project_id = parsed_redirect_project
 
+            raw_redirect_year = request.POST.get("current_year")
+            raw_redirect_month = request.POST.get("current_month")
+
+            try:
+                redirect_year = int(raw_redirect_year) if raw_redirect_year else active_year
+            except (TypeError, ValueError):
+                redirect_year = active_year
+
+            try:
+                redirect_month = int(raw_redirect_month) if raw_redirect_month else active_month
+            except (TypeError, ValueError):
+                redirect_month = active_month
+
+            if redirect_month < 1 or redirect_month > 12:
+                redirect_month = active_month
+
             saved_list = get_object_or_404(
                 SavedList, id=saved_list_id, user=request.user)
             saved_list.delete()
             messages.success(request, "Saved list deleted successfully.")
-            redirect_url = f"/dashboard/?filter={redirect_filter}"
+            redirect_url = (
+                f"/calendar/?filter={redirect_filter}"
+                f"&year={redirect_year}&month={redirect_month}"
+            )
             if redirect_project_id:
                 redirect_url += f"&project={redirect_project_id}"
             return redirect(redirect_url)
@@ -323,7 +452,7 @@ def dashboard(request):
                 saved_list_id = int(
                     request.POST.get("move_saved_list_folder") or "")
             except (TypeError, ValueError):
-                return redirect("dashboard")
+                return redirect("calendar")
 
             redirect_filter = request.POST.get("current_filter", active_filter)
             if redirect_filter not in valid_filters:
@@ -343,6 +472,22 @@ def dashboard(request):
                         id=parsed_redirect_project,
                         user=request.user).exists():
                     redirect_project_id = parsed_redirect_project
+
+            raw_redirect_year = request.POST.get("current_year")
+            raw_redirect_month = request.POST.get("current_month")
+
+            try:
+                redirect_year = int(raw_redirect_year) if raw_redirect_year else active_year
+            except (TypeError, ValueError):
+                redirect_year = active_year
+
+            try:
+                redirect_month = int(raw_redirect_month) if raw_redirect_month else active_month
+            except (TypeError, ValueError):
+                redirect_month = active_month
+
+            if redirect_month < 1 or redirect_month > 12:
+                redirect_month = active_month
 
             target_project_folder = None
             raw_target_folder_id = request.POST.get(
@@ -367,13 +512,15 @@ def dashboard(request):
             messages.success(
                 request, "Saved list folder updated successfully.")
 
-            redirect_url = f"/dashboard/?filter={redirect_filter}"
+            redirect_url = (
+                f"/calendar/?filter={redirect_filter}"
+                f"&year={redirect_year}&month={redirect_month}"
+            )
             if redirect_project_id:
                 redirect_url += f"&project={redirect_project_id}"
             return redirect(redirect_url)
 
     all_saved_lists = SavedList.objects.filter(user=request.user)
-    today_date = timezone.localdate()
 
     completed_lists = all_saved_lists.filter(
         completed_tasks__gt=0, completed_tasks=F("total_tasks"))
@@ -402,13 +549,64 @@ def dashboard(request):
     if active_project_id:
         saved_lists = saved_lists.filter(project_folder_id=active_project_id)
 
+    monthly_lists = saved_lists.filter(
+        due_at__year=active_year,
+        due_at__month=active_month,
+    ).order_by("due_at")
+
+    monthly_mood_entries = MoodDiaryEntry.objects.filter(
+        user=request.user,
+        entry_date__year=active_year,
+        entry_date__month=active_month,
+    )
+
+    first_weekday, days_in_month = calendar.monthrange(active_year, active_month)
+    day_numbers = [None] * first_weekday + list(range(1, days_in_month + 1))
+    while len(day_numbers) % 7 != 0:
+        day_numbers.append(None)
+
+    lists_by_day = defaultdict(list)
+    for monthly_list in monthly_lists:
+        due_day = timezone.localtime(monthly_list.due_at).day
+        lists_by_day[due_day].append(monthly_list)
+
+    mood_by_day = {
+        mood_entry.entry_date.day: mood_entry
+        for mood_entry in monthly_mood_entries
+    }
+
+    calendar_weeks = []
+    for index in range(0, len(day_numbers), 7):
+        week_days = day_numbers[index:index + 7]
+        calendar_weeks.append(
+            [
+                {
+                    "day": day,
+                    "saved_lists": lists_by_day.get(day, []) if day else [],
+                    "mood_entry": mood_by_day.get(day) if day else None,
+                }
+                for day in week_days
+            ]
+        )
+
+    month_tabs = [
+        {"number": month_number, "label": calendar.month_abbr[month_number]}
+        for month_number in range(1, 13)
+    ]
+
     project_folders = ProjectFolder.objects.filter(user=request.user)
 
     context = {
-        "saved_lists": saved_lists,
+        "saved_lists": monthly_lists,
         "today": today_date,
         "active_filter": active_filter,
         "active_project_id": active_project_id,
+        "active_year": active_year,
+        "active_month": active_month,
+        "active_month_label": calendar.month_name[active_month],
+        "month_tabs": month_tabs,
+        "calendar_weeks": calendar_weeks,
+        "week_headers": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
         "notification_count": notification_count,
         "outstanding_tasks_count": outstanding_tasks_count,
         "notifications_due_today_count": notifications_lists.count(),
@@ -417,6 +615,99 @@ def dashboard(request):
         "someday_count": someday_lists.count(),
         "completed_count": completed_lists.count(),
         "project_folders": project_folders,
+    }
+    return render(request, "calendar.html", context)
+
+
+@login_required
+def dashboard(request):
+    today_date = timezone.localdate()
+    tasks = Task.objects.filter(user=request.user)
+    total_tasks = tasks.count()
+    completed_tasks = tasks.filter(is_completed=True).count()
+    open_tasks = total_tasks - completed_tasks
+    task_completion_rate = round(
+        (completed_tasks / total_tasks) * 100) if total_tasks else 0
+
+    saved_lists = SavedList.objects.filter(user=request.user)
+    total_saved_lists = saved_lists.count()
+    completed_saved_lists = saved_lists.filter(
+        completed_tasks__gt=0,
+        completed_tasks=F("total_tasks"),
+    ).count()
+    active_saved_lists = total_saved_lists - completed_saved_lists
+
+    mood_entries = MoodDiaryEntry.objects.filter(
+        user=request.user).order_by("-entry_date")
+    mood_entries_last_7 = list(mood_entries[:7])
+    mood_count_last_7 = len(mood_entries_last_7)
+
+    sleep_values = [
+        entry.sleep_hours for entry in mood_entries_last_7
+        if entry.sleep_hours is not None
+    ]
+    avg_sleep_last_7 = round(
+        sum(sleep_values) / len(sleep_values), 1) if sleep_values else None
+
+    energy_values = [
+        entry.energy for entry in mood_entries_last_7
+        if entry.energy is not None
+    ]
+    avg_energy_last_7 = round(
+        sum(energy_values) / len(energy_values), 1) if energy_values else None
+
+    monthly_trends = []
+    current_year = today_date.year
+    current_month = today_date.month
+    for month_offset in range(5, -1, -1):
+        trend_month = current_month - month_offset
+        trend_year = current_year
+        while trend_month <= 0:
+            trend_month += 12
+            trend_year -= 1
+
+        saved_list_count = saved_lists.filter(
+            due_at__year=trend_year,
+            due_at__month=trend_month,
+        ).count()
+        mood_count = mood_entries.filter(
+            entry_date__year=trend_year,
+            entry_date__month=trend_month,
+        ).count()
+
+        monthly_trends.append(
+            {
+                "label": f"{calendar.month_abbr[trend_month]} {trend_year}",
+                "saved_lists": saved_list_count,
+                "mood_entries": mood_count,
+            }
+        )
+
+    max_saved_lists = max([trend["saved_lists"] for trend in monthly_trends] or [1])
+    max_mood_entries = max([trend["mood_entries"] for trend in monthly_trends] or [1])
+
+    for trend in monthly_trends:
+        trend["saved_lists_width"] = round(
+            (trend["saved_lists"] / max_saved_lists) * 100
+        ) if max_saved_lists else 0
+        trend["mood_entries_width"] = round(
+            (trend["mood_entries"] / max_mood_entries) * 100
+        ) if max_mood_entries else 0
+
+    context = {
+        "today": today_date,
+        "total_tasks": total_tasks,
+        "completed_tasks": completed_tasks,
+        "open_tasks": open_tasks,
+        "task_completion_rate": task_completion_rate,
+        "total_saved_lists": total_saved_lists,
+        "completed_saved_lists": completed_saved_lists,
+        "active_saved_lists": active_saved_lists,
+        "mood_count_last_7": mood_count_last_7,
+        "avg_sleep_last_7": avg_sleep_last_7,
+        "avg_energy_last_7": avg_energy_last_7,
+        "mood_entries_last_7": mood_entries_last_7,
+        "monthly_trends": monthly_trends,
     }
     return render(request, "dashboard.html", context)
 

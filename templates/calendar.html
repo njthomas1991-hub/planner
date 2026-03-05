@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% load static %}
+{% block content %}
+    <link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=2">
+    <div class="layout">
+        <aside class="sidebar">
+            <div class="logo">
+                <img src="{% static 'images/logo.png' %}" alt="TickR">
+            </div>
+            <nav class="nav">
+                     <a href="{% url 'calendar' %}?filter=notifications&year={{ active_year }}&month={{ active_month }}"
+                   class="nav-item {% if active_filter == 'notifications' %}active{% endif %}">Notifications ({{ notification_count }})</a>
+                     <a href="{% url 'calendar' %}?filter=today&year={{ active_year }}&month={{ active_month }}"
+                         class="nav-item {% if active_filter == 'today' %}active{% endif %}">To Do ({{ today_count }})</a>
+                     <a href="{% url 'calendar' %}?filter=upcoming&year={{ active_year }}&month={{ active_month }}"
+                   class="nav-item {% if active_filter == 'upcoming' %}active{% endif %}">Upcoming ({{ upcoming_count }})</a>
+                     <a href="{% url 'calendar' %}?filter=someday&year={{ active_year }}&month={{ active_month }}"
+                   class="nav-item {% if active_filter == 'someday' %}active{% endif %}">Someday ({{ someday_count }})</a>
+                     <a href="{% url 'calendar' %}?filter=completed&year={{ active_year }}&month={{ active_month }}"
+                   class="nav-item {% if active_filter == 'completed' %}active{% endif %}">Completed ({{ completed_count }})</a>
+                <div class="nav-section">Projects</div>
+                {% for folder in project_folders %}
+                    <div class="project-folder-item">
+                        <a href="{% url 'calendar' %}?filter={{ active_filter }}&project={{ folder.id }}&year={{ active_year }}&month={{ active_month }}"
+                           class="nav-item {% if active_project_id == folder.id %}active{% endif %}">
+                            {{ folder.name }} ({{ folder.saved_lists.count }})
+                        </a>
+                        <form method="POST" class="project-folder-inline-form">
+                            {% csrf_token %}
+                            <input type="text"
+                                   name="project_folder_new_name"
+                                   class="form-control form-control-sm"
+                                   placeholder="Rename"
+                                   required>
+                            <button type="submit"
+                                    name="update_project_folder"
+                                    value="{{ folder.id }}"
+                                    class="btn btn-sm btn-outline-secondary">Update</button>
+                            <button type="submit"
+                                    name="delete_project_folder"
+                                    value="{{ folder.id }}"
+                                    class="btn btn-sm btn-outline-danger"
+                                    onclick="return confirm('Delete this project folder?');">Delete</button>
+                        </form>
+                    </div>
+                {% empty %}
+                    <div class="text-muted small mb-2">No project folders yet.</div>
+                {% endfor %}
+                <form method="POST" class="project-folder-create-form mt-2">
+                    {% csrf_token %}
+                    <input type="text"
+                           name="project_folder_name"
+                           class="form-control form-control-sm"
+                           placeholder="New project folder"
+                           required>
+                    <button type="submit"
+                            name="create_project_folder"
+                            class="btn btn-sm tickr-btn-accent mt-2 w-100">Create Folder</button>
+                </form>
+            </nav>
+        </aside>
+        <div class="main">
+            <div class="topbar">
+                <input type="text" placeholder="Search..." class="search" disabled>
+                <div class="user">
+                    <div class="avatar"></div>
+                    <span>{{ request.user.username }}</span>
+                </div>
+            </div>
+            <h1 class="page-title">My Saved Lists - {{ active_month_label }} {{ active_year }}</h1>
+            {% if notifications_due_today_count > 0 or outstanding_tasks_count > 0 %}
+                <div class="alert alert-warning" role="alert">
+                    {% if notifications_due_today_count > 0 %}
+                        {{ notifications_due_today_count }} saved list{{ notifications_due_today_count|pluralize }} due today.
+                    {% endif %}
+                    {% if notifications_due_today_count > 0 and outstanding_tasks_count > 0 %}|{% endif %}
+                    {% if outstanding_tasks_count > 0 %}
+                        {{ outstanding_tasks_count }} outstanding to-do task{{ outstanding_tasks_count|pluralize }}.
+                    {% endif %}
+                </div>
+            {% endif %}
+            {% if messages %}
+                <div class="mb-3">
+                    {% for message in messages %}<div class="alert alert-success" role="alert">{{ message }}</div>{% endfor %}
+                </div>
+            {% endif %}
+            <section class="calendar-wrapper">
+                <div class="month-tabs">
+                    {% for month_tab in month_tabs %}
+                        <a href="{% url 'calendar' %}?filter={{ active_filter }}&year={{ active_year }}&month={{ month_tab.number }}{% if active_project_id %}&project={{ active_project_id }}{% endif %}"
+                           class="month-tab {% if month_tab.number == active_month %}active{% endif %}">
+                            {{ month_tab.label }}
+                        </a>
+                    {% endfor %}
+                </div>
+                <div class="calendar-grid">
+                    {% for header in week_headers %}<div class="calendar-header">{{ header }}</div>{% endfor %}
+                    {% for week in calendar_weeks %}
+                        {% for calendar_day in week %}
+                            <div class="calendar-cell {% if not calendar_day.day %}empty{% endif %}">
+                                {% if calendar_day.day %}
+                                    <div class="calendar-day-number">{{ calendar_day.day }}</div>
+                                    {% if calendar_day.mood_entry %}
+                                        <div class="calendar-item calendar-mood-item">
+                                            <a href="{% url 'mood_diary_entry_detail' calendar_day.mood_entry.id %}" class="calendar-item-link">Mood Diary</a>
+                                            <span class="calendar-item-meta">
+                                                Sleep: {{ calendar_day.mood_entry.sleep_hours|default:"-" }}h ·
+                                                Energy: {{ calendar_day.mood_entry.energy|default:"-" }}
+                                            </span>
+                                        </div>
+                                    {% endif %}
+                                    {% for saved_list in calendar_day.saved_lists %}
+                                        <div class="calendar-item">
+                                            <a href="{% url 'saved_list_detail' saved_list.id %}" class="calendar-item-link">{{ saved_list.name }}</a>
+                                            <span class="calendar-item-meta">{{ saved_list.completed_tasks }}/{{ saved_list.total_tasks }} done</span>
+                                            <div class="calendar-actions">
+                                                <form method="POST" class="d-inline">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="current_filter" value="{{ active_filter }}">
+                                                    <input type="hidden" name="current_project" value="{{ active_project_id }}">
+                                                    <input type="hidden" name="current_year" value="{{ active_year }}">
+                                                    <input type="hidden" name="current_month" value="{{ active_month }}">
+                                                    <button type="submit"
+                                                            name="delete_saved_list"
+                                                            value="{{ saved_list.id }}"
+                                                            class="btn btn-sm btn-outline-danger"
+                                                            aria-label="Delete saved list"
+                                                            title="Delete saved list">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    {% endfor %}
+                                    {% if not calendar_day.mood_entry and not calendar_day.saved_lists %}
+                                        <div class="calendar-empty-text">No entries</div>
+                                    {% endif %}
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    {% endfor %}
+                </div>
+            </section>
+        </div>
+    </div>
+{% endblock content %}

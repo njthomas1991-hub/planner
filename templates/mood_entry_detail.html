@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="container py-4">
+    <div class="row justify-content-center">
+      <div class="col-lg-9">
+        <h1 class="h3 mb-3">Mood Diary Entry</h1>
+        <p class="text-muted mb-4">Date: {{ mood_entry.entry_date|date:"M d, Y" }}</p>
+
+        {% if messages %}
+          <div class="mb-3">
+            {% for message in messages %}<div class="alert alert-success" role="alert">{{ message }}</div>{% endfor %}
+          </div>
+        {% endif %}
+
+        <form method="POST" class="card shadow-sm mb-3">
+          {% csrf_token %}
+          <div class="card-body">
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <label class="form-label" for="sleepHours">Hours Slept (0–24)</label>
+                <input class="form-control"
+                       type="number"
+                       id="sleepHours"
+                       name="sleep_hours"
+                       min="0"
+                       max="24"
+                       value="{{ mood_entry.sleep_hours|default_if_none:'' }}">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="sleepQuality">Sleep Quality (0–5)</label>
+                <input class="form-control"
+                       type="number"
+                       id="sleepQuality"
+                       name="sleep_quality"
+                       min="0"
+                       max="5"
+                       value="{{ mood_entry.sleep_quality|default_if_none:'' }}">
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <div class="form-label">Hygiene</div>
+              <div class="form-check">
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="showered"
+                       name="showered"
+                       {% if mood_entry.showered %}checked{% endif %}>
+                <label class="form-check-label" for="showered">Showered</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="changedClothes"
+                       name="changed_clothes"
+                       {% if mood_entry.changed_clothes %}checked{% endif %}>
+                <label class="form-check-label" for="changedClothes">Changed Clothes</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="brushedTeeth"
+                       name="brushed_teeth"
+                       {% if mood_entry.brushed_teeth %}checked{% endif %}>
+                <label class="form-check-label" for="brushedTeeth">Brushed Teeth</label>
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label" for="appetite">Appetite</label>
+              <select class="form-select" id="appetite" name="appetite">
+                <option value="">Select...</option>
+                <option value="normal" {% if mood_entry.appetite == 'normal' %}selected{% endif %}>Normal</option>
+                <option value="reduced" {% if mood_entry.appetite == 'reduced' %}selected{% endif %}>Reduced</option>
+                <option value="increased" {% if mood_entry.appetite == 'increased' %}selected{% endif %}>Increased</option>
+              </select>
+            </div>
+
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <label class="form-label" for="energy">Energy (0–10)</label>
+                <input class="form-control"
+                       type="number"
+                       id="energy"
+                       name="energy"
+                       min="0"
+                       max="10"
+                       value="{{ mood_entry.energy|default_if_none:'' }}">
+              </div>
+              <div class="col-md-6 d-flex align-items-end">
+                <div class="form-check mb-2">
+                  <input class="form-check-input"
+                         type="checkbox"
+                         id="taskInitiation"
+                         name="task_initiation"
+                         {% if mood_entry.task_initiation %}checked{% endif %}>
+                  <label class="form-check-label" for="taskInitiation">Able to initiate tasks</label>
+                </div>
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label" for="thoughtPattern">Thought Pattern</label>
+              <select class="form-select" id="thoughtPattern" name="thought_pattern">
+                <option value="">Select...</option>
+                <option value="normal" {% if mood_entry.thought_pattern == 'normal' %}selected{% endif %}>Normal</option>
+                <option value="rumination" {% if mood_entry.thought_pattern == 'rumination' %}selected{% endif %}>Increased Rumination</option>
+                <option value="selfcritical" {% if mood_entry.thought_pattern == 'selfcritical' %}selected{% endif %}>Self-Critical</option>
+                <option value="hopeless" {% if mood_entry.thought_pattern == 'hopeless' %}selected{% endif %}>Hopeless</option>
+              </select>
+            </div>
+
+            <div class="form-check mb-3">
+              <input class="form-check-input"
+                     type="checkbox"
+                     id="suicidalThoughts"
+                     name="suicidal_thoughts"
+                     {% if mood_entry.suicidal_thoughts %}checked{% endif %}>
+              <label class="form-check-label" for="suicidalThoughts">Suicidal thoughts present</label>
+            </div>
+
+            <div class="d-flex gap-2">
+              <button type="submit" name="update_mood" class="btn btn-primary">Update Entry</button>
+              <a href="{% url 'mood_diary' %}" class="btn btn-outline-secondary">Back to Mood Diary</a>
+            </div>
+          </div>
+        </form>
+
+        <form method="POST" onsubmit="return confirm('Delete this mood diary entry?');">
+          {% csrf_token %}
+          <button type="submit" name="delete_mood" class="btn btn-outline-danger">Delete Entry</button>
+        </form>
+      </div>
+    </div>
+  </div>
+{% endblock content %}
