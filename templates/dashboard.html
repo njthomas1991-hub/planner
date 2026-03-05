@@ -11,7 +11,7 @@
                 <a href="{% url 'dashboard' %}?filter=notifications"
                    class="nav-item {% if active_filter == 'notifications' %}active{% endif %}">Notifications ({{ notification_count }})</a>
                 <a href="{% url 'dashboard' %}?filter=today"
-                   class="nav-item {% if active_filter == 'today' %}active{% endif %}">Today ({{ today_count }})</a>
+                         class="nav-item {% if active_filter == 'today' %}active{% endif %}">To Do ({{ today_count }})</a>
                 <a href="{% url 'dashboard' %}?filter=upcoming"
                    class="nav-item {% if active_filter == 'upcoming' %}active{% endif %}">Upcoming ({{ upcoming_count }})</a>
                 <a href="{% url 'dashboard' %}?filter=someday"

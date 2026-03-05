@@ -375,17 +375,19 @@ def dashboard(request):
     all_saved_lists = SavedList.objects.filter(user=request.user)
     today_date = timezone.localdate()
 
-    outstanding_tasks_count = Task.objects.filter(
-        user=request.user, is_completed=False).count()
-    notifications_lists = all_saved_lists.filter(due_at__date=today_date)
-    notification_count = notifications_lists.count(
-    ) + (1 if outstanding_tasks_count > 0 else 0)
-    today_lists = all_saved_lists.filter(due_at__date=today_date)
-    upcoming_lists = all_saved_lists.filter(due_at__date__gt=today_date)
-    someday_lists = all_saved_lists.filter(
-        due_at__date__gt=today_date + timedelta(days=30))
     completed_lists = all_saved_lists.filter(
         completed_tasks__gt=0, completed_tasks=F("total_tasks"))
+    todo_lists = all_saved_lists.exclude(id__in=completed_lists.values("id"))
+
+    outstanding_tasks_count = Task.objects.filter(
+        user=request.user, is_completed=False).count()
+    notifications_lists = todo_lists.filter(due_at__date=today_date)
+    notification_count = notifications_lists.count(
+    ) + (1 if outstanding_tasks_count > 0 else 0)
+    today_lists = todo_lists
+    upcoming_lists = todo_lists.filter(due_at__date__gt=today_date)
+    someday_lists = todo_lists.filter(
+        due_at__date__gt=today_date + timedelta(days=30))
 
     filtered_map = {
         "notifications": notifications_lists,
